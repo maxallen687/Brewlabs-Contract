@@ -105,6 +105,10 @@ contract BrewlabsFarm is Ownable, ReentrancyGuard {
 
     event Deposit(address indexed user, uint256 indexed pid, uint256 amount);
     event Withdraw(address indexed user, uint256 indexed pid, uint256 amount);
+    event Claim(address indexed user, uint256 indexed pid, uint256 amount);
+    event ClaimDividend(address indexed user, uint256 indexed pid, uint256 amount);
+    event Compound(address indexed user, uint256 indexed pid, uint256 amount);
+    event CompoundDividend(address indexed user, uint256 indexed pid, uint256 amount);
     event EmergencyWithdraw(address indexed user, uint256 indexed pid, uint256 amount);
     event SetPool(
         uint256 pid,
@@ -377,16 +381,19 @@ contract BrewlabsFarm is Ownable, ReentrancyGuard {
                 } else {
                     totalEarned = 0;
                 }
+                emit Claim(msg.sender, _pid, pending);
             }
 
             uint256 pendingReflection = (user.amount * pool.accReflectionPerShare) / 1e12 - user.reflectionDebt;
             if (pendingReflection > 0 && hasDividend) {
+                pendingReflection = _estimateDividendAmount(pendingReflection);
                 if (address(reflectionToken) == address(0x0)) {
-                    payable(msg.sender).transfer(_estimateDividendAmount(pendingReflection));
+                    payable(msg.sender).transfer(pendingReflection);
                 } else {
-                    IERC20(reflectionToken).safeTransfer(msg.sender, _estimateDividendAmount(pendingReflection));
+                    IERC20(reflectionToken).safeTransfer(msg.sender, pendingReflection);
                 }
                 totalReflections -= pendingReflection;
+                emit ClaimDividend(msg.sender, _pid, pendingReflection);
             }
         }
 
@@ -456,16 +463,19 @@ contract BrewlabsFarm is Ownable, ReentrancyGuard {
             } else {
                 totalEarned = 0;
             }
+            emit Claim(msg.sender, _pid, pending);
         }
 
         uint256 pendingReflection = (user.amount * pool.accReflectionPerShare) / 1e12 - user.reflectionDebt;
         if (pendingReflection > 0 && hasDividend) {
+            pendingReflection = _estimateDividendAmount(pendingReflection);
             if (address(reflectionToken) == address(0x0)) {
-                payable(msg.sender).transfer(_estimateDividendAmount(pendingReflection));
+                payable(msg.sender).transfer(pendingReflection);
             } else {
-                IERC20(reflectionToken).safeTransfer(msg.sender, _estimateDividendAmount(pendingReflection));
+                IERC20(reflectionToken).safeTransfer(msg.sender, pendingReflection);
             }
             totalReflections -= pendingReflection;
+            emit ClaimDividend(msg.sender, _pid, pendingReflection);
         }
 
         if (_amount > 0) {
@@ -508,6 +518,7 @@ contract BrewlabsFarm is Ownable, ReentrancyGuard {
             } else {
                 totalEarned = 0;
             }
+            emit Claim(msg.sender, _pid, pending);
         }
         user.rewardDebt = (user.amount * pool.accTokenPerShare) / 1e12;
     }
@@ -533,6 +544,7 @@ contract BrewlabsFarm is Ownable, ReentrancyGuard {
             } else {
                 totalEarned = 0;
             }
+            emit Compound(msg.sender, _pid, pending);
         }
 
         if (address(brews) != address(pool.lpToken)) {
@@ -576,12 +588,14 @@ contract BrewlabsFarm is Ownable, ReentrancyGuard {
 
         uint256 pendingReflection = (user.amount * pool.accReflectionPerShare) / 1e12 - user.reflectionDebt;
         if (pendingReflection > 0) {
+            pendingReflection = _estimateDividendAmount(pendingReflection);
             if (address(reflectionToken) == address(0x0)) {
-                payable(msg.sender).transfer(_estimateDividendAmount(pendingReflection));
+                payable(msg.sender).transfer(pendingReflection);
             } else {
-                IERC20(reflectionToken).safeTransfer(msg.sender, _estimateDividendAmount(pendingReflection));
+                IERC20(reflectionToken).safeTransfer(msg.sender, pendingReflection);
             }
             totalReflections = totalReflections - pendingReflection;
+            emit ClaimDividend(msg.sender, _pid, pendingReflection);
         }
 
         user.reflectionDebt = (user.amount * pool.accReflectionPerShare) / 1e12;
@@ -600,6 +614,7 @@ contract BrewlabsFarm is Ownable, ReentrancyGuard {
         uint256 _pending = (user.amount * pool.accReflectionPerShare) / 1e12 - user.reflectionDebt;
         uint256 pending = _estimateDividendAmount(_pending);
         totalReflections = totalReflections - _pending;
+        emit CompoundDividend(msg.sender, _pid, pending);
 
         if (reflectionToken != address(pool.lpToken)) {
             if (reflectionToken == address(0x0)) {
