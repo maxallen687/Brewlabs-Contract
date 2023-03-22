@@ -105,6 +105,10 @@ contract BrewlabsLockup is Ownable, ReentrancyGuard {
 
     event Deposit(address indexed user, uint256 stakeType, uint256 amount);
     event Withdraw(address indexed user, uint256 stakeType, uint256 amount);
+    event Claim(address indexed user, uint256 stakeType, uint256 amount);
+    event ClaimDividend(address indexed user, uint256 stakeType, uint256 amount);
+    event Compound(address indexed user, uint256 stakeType, uint256 amount);
+    event CompoundDividend(address indexed user, uint256 stakeType, uint256 amount);
     event EmergencyWithdraw(address indexed user, uint256 amount);
     event AdminTokenRecovered(address tokenRecovered, uint256 amount);
     event SetEmergencyWithdrawStatus(bool status);
@@ -222,11 +226,14 @@ contract BrewlabsLockup is Ownable, ReentrancyGuard {
             earnedToken.safeTransfer(address(msg.sender), pending);
             _updateEarned(pending);
             paidRewards = paidRewards + pending;
+            emit Claim(msg.sender, _stakeType, pending);
         }
 
         if (pendingReflection > 0) {
-            _transferToken(dividendToken, msg.sender, estimateDividendAmount(pendingReflection));
             totalReflections = totalReflections - pendingReflection;
+            pendingReflection = estimateDividendAmount(pendingReflection);
+            _transferToken(dividendToken, msg.sender, pendingReflection);
+            emit ClaimDividend(msg.sender, _stakeType, pendingReflection);
         }
 
         uint256 beforeAmount = stakingToken.balanceOf(address(this));
@@ -332,11 +339,14 @@ contract BrewlabsLockup is Ownable, ReentrancyGuard {
             earnedToken.safeTransfer(address(msg.sender), pending);
             _updateEarned(pending);
             paidRewards = paidRewards + pending;
+            emit Claim(msg.sender, _stakeType, pending);
         }
 
         if (pendingReflection > 0) {
-            _transferToken(dividendToken, msg.sender, estimateDividendAmount(pendingReflection));
             totalReflections = totalReflections - pendingReflection;
+            pendingReflection = estimateDividendAmount(pendingReflection);
+            _transferToken(dividendToken, msg.sender, pendingReflection);
+            emit ClaimDividend(msg.sender, _stakeType, pendingReflection);
         }
 
         uint256 realAmount = _amount - remained;
@@ -384,6 +394,7 @@ contract BrewlabsLockup is Ownable, ReentrancyGuard {
             earnedToken.safeTransfer(address(msg.sender), pending);
             _updateEarned(pending);
             paidRewards = paidRewards + pending;
+            emit Claim(msg.sender, _stakeType, pending);
         }
     }
 
@@ -409,8 +420,10 @@ contract BrewlabsLockup is Ownable, ReentrancyGuard {
         }
 
         if (pendingReflection > 0) {
-            _transferToken(dividendToken, msg.sender, estimateDividendAmount(pendingReflection));
             totalReflections = totalReflections - pendingReflection;
+            pendingReflection = estimateDividendAmount(pendingReflection);
+            emit ClaimDividend(msg.sender, _stakeType, pendingReflection);
+            _transferToken(dividendToken, msg.sender, pendingReflection);
         }
     }
 
@@ -452,6 +465,7 @@ contract BrewlabsLockup is Ownable, ReentrancyGuard {
             require(availableRewardTokens() >= pending, "Insufficient reward tokens");
             _updateEarned(pending);
             paidRewards = paidRewards + pending;
+            emit Compound(msg.sender, _stakeType, pending);
 
             user.amount = user.amount + compounded;
             lockup.totalStaked = lockup.totalStaked + compounded;
@@ -481,6 +495,8 @@ contract BrewlabsLockup is Ownable, ReentrancyGuard {
             uint256 pending = (stake.amount * accDividendPerShare) / PRECISION_FACTOR_REFLECTION - stake.reflectionDebt;
             uint256 _pending = estimateDividendAmount(pending);
             totalReflections = totalReflections - pending;
+            emit CompoundDividend(msg.sender, _stakeType, _pending);
+
             if (address(stakingToken) != address(dividendToken) && _pending > 0) {
                 if (address(dividendToken) == address(0x0)) {
                     address wethAddress = IUniRouter02(uniRouterAddress).WETH();
