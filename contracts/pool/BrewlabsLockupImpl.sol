@@ -44,6 +44,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
     address[] public reflectionToStakedPath;
     address[] public earnedToStakedPath;
 
+    address public operator;
     address public walletA;
     address public treasury;
     uint256 public performanceFee;
@@ -67,7 +68,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
     uint256 private totalReflections;
     uint256 private reflections;
 
-    uint256 private paidRewards;
+    uint256 public paidRewards;
     uint256 private shouldTotalPaid;
 
     struct Lockup {
@@ -127,6 +128,11 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         uint256 _slippageFactor, address _uniRouter, address[] _path0, address[] _path1, address _walletA
     );
 
+    modifier onlyAdmin() {
+        require(msg.sender == owner() || msg.sender == operator, "caller is not owner or operator");
+        _;
+    }
+
     constructor() {}
 
     /**
@@ -137,8 +143,8 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
      * @param _uniRouter: uniswap router address for swap tokens
      * @param _earnedToStakedPath: swap path to compound (earned -> staking path)
      * @param _reflectionToStakedPath: swap path to compound (reflection -> staking path)
-     * @param _whiteList: whitelist contract address
      * @param _owner: owner address
+     * @param _operator: operator address
      */
     function initialize(
         IERC20 _stakingToken,
@@ -147,9 +153,9 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         address _uniRouter,
         address[] memory _earnedToStakedPath,
         address[] memory _reflectionToStakedPath,
-        address _whiteList,
-        address _owner
-    ) external onlyOwner {
+        address _owner,
+        address _operator
+    ) external {
         require(!isInitialized, "Already initialized");
         require(owner() == address(0x0) || msg.sender == owner(), "Not allowed");
 
@@ -172,6 +178,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         dividendToken = _dividendToken;
 
         walletA = _owner;
+        operator = _operator;
 
         uint256 decimalsRewardToken = uint256(IERC20Metadata(address(earnedToken)).decimals());
         require(decimalsRewardToken < 30, "Must be inferior to 30");
@@ -187,7 +194,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         uniRouterAddress = _uniRouter;
         earnedToStakedPath = _earnedToStakedPath;
         reflectionToStakedPath = _reflectionToStakedPath;
-        whiteList = _whiteList;
+        whiteList = address(0x0);
 
         _transferOwnership(_owner);
     }
@@ -740,7 +747,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
     /**
      * Admin Methods
      */
-    function harvest() external onlyOwner {
+    function harvest() external onlyAdmin {
         _updatePool(0);
 
         if (reflections > 0) {
@@ -754,7 +761,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
      * @notice Deposit reward token
      * @dev Only call by owner. Needs to be for deposit of reward token when reflection token is same with reward token.
      */
-    function depositRewards(uint256 _amount) external onlyOwner nonReentrant {
+    function depositRewards(uint256 _amount) external onlyAdmin nonReentrant {
         require(_amount > 0, "invalid amount");
 
         uint256 beforeAmt = earnedToken.balanceOf(address(this));
@@ -764,7 +771,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         totalEarned = totalEarned + afterAmt - beforeAmt;
     }
 
-    function increaseEmissionRate(uint8 _stakeType, uint256 _amount) external onlyOwner {
+    function increaseEmissionRate(uint8 _stakeType, uint256 _amount) external onlyAdmin {
         require(startBlock > 0, "pool is not started");
         require(bonusEndBlock > block.number, "pool was already finished");
         require(_amount > 0, "invalid amount");
@@ -829,7 +836,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
      * @param _tokenAmount: the number of tokens to withdraw
      * @dev This function is only callable by admin.
      */
-    function recoverWrongTokens(address _tokenAddress, uint256 _tokenAmount) external onlyOwner {
+    function rescueTokens(address _tokenAddress, uint256 _tokenAmount) external onlyOwner {
         require(_tokenAddress != address(earnedToken) || _tokenAddress == dividendToken, "Cannot be reward token");
 
         if (_tokenAddress == address(stakingToken)) {
@@ -846,7 +853,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         emit AdminTokenRecovered(_tokenAddress, _tokenAmount);
     }
 
-    function startReward() external onlyOwner {
+    function startReward() external onlyAdmin {
         require(startBlock == 0, "Pool was already started");
 
         startBlock = block.number + 100;
@@ -858,7 +865,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         emit NewStartAndEndBlocks(startBlock, bonusEndBlock);
     }
 
-    function stopReward() external onlyOwner {
+    function stopReward() external onlyAdmin {
         for (uint8 i = 0; i < lockups.length; i++) {
             _updatePool(i);
         }
@@ -874,7 +881,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
         emit RewardsStop(bonusEndBlock);
     }
 
-    function updateEndBlock(uint256 _endBlock) external onlyOwner {
+    function updateEndBlock(uint256 _endBlock) external onlyAdmin {
         require(startBlock > 0, "Pool is not started");
         require(bonusEndBlock > block.number, "Pool was already finished");
         require(_endBlock > block.number && _endBlock > startBlock, "Invalid end block");
@@ -888,7 +895,7 @@ contract BrewlabsLockupImpl is Ownable, ReentrancyGuard {
      * @param _hasUserLimit: whether the limit remains forced
      * @param _poolLimitPerUser: new pool limit per user
      */
-    function updatePoolLimitPerUser(bool _hasUserLimit, uint256 _poolLimitPerUser) external onlyOwner {
+    function updatePoolLimitPerUser(bool _hasUserLimit, uint256 _poolLimitPerUser) external onlyAdmin {
         if (_hasUserLimit) {
             require(_poolLimitPerUser > poolLimitPerUser, "New limit must be higher");
             poolLimitPerUser = _poolLimitPerUser;
