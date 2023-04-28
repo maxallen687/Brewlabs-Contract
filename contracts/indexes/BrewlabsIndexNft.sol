@@ -23,7 +23,7 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
 
     address public admin;
     mapping(address => bool) public isMinter;
-    mapping(uint256 => address) private index;
+    mapping(uint256 => address) private indexes;
 
     event BaseURIUpdated(string uri);
     event SetAdminRole(address newAdmin);
@@ -48,7 +48,7 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
         _safeMint(to, tokenIndex);
         _setTokenURI(tokenIndex, tokenIndex.toString());
 
-        index[tokenIndex] = msg.sender;
+        indexes[tokenIndex] = msg.sender;
         return tokenIndex;
     }
 
@@ -119,11 +119,11 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
         string memory base = _baseURI();
         string memory description = string(
             abi.encodePacked(
-                '"description": "Brewlabs Index NFTs represent  users fractionalised ownership of a particular basket of tokens(Index)."'
+                '"description": "Brewlabs Index NFTs represent users fractionalised ownership of a particular basket of tokens(Index)."'
             )
         );
 
-        IBrewlabsIndex _index = IBrewlabsIndex(index[tokenId]);
+        IBrewlabsIndex _index = IBrewlabsIndex(indexes[tokenId]);
         uint256 numTokens = _index.NUM_TOKENS();
         address deployer = _index.deployer();
         (uint256 level, uint256[] memory amounts, uint256 usdAmount) = _index.nftInfo(tokenId);
@@ -133,10 +133,13 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
         attributes = string(
             abi.encodePacked(
                 attributes,
-                '{"trait_type":"type", "value":"',
+                '{"trait_type":"Level", "value":"',
                 levels[level],
                 '"},',
-                '{"trait_type":"deployer", "value":"',
+                '{"trait_type":"Index", "value":"',
+                address(_index).toHexString(),
+                '"},'
+                '{"trait_type":"Deployer", "value":"',
                 deployer.toHexString(),
                 '"},'
             )
@@ -150,12 +153,12 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
             attributes = string(
                 abi.encodePacked(
                     attributes,
-                    '{"trait_type":"token',
+                    '{"trait_type":"Token',
                     uint256(i).toString(),
                     '", "value":"',
                     _token.toHexString(),
                     '"},',
-                    '{"trait_type":"amount',
+                    '{"trait_type":"Amount',
                     uint256(i).toString(),
                     '", "value":"',
                     amounts[i].toString(),
@@ -190,9 +193,9 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
     }
 
     function getNftInfo(uint256 tokenId) external view returns (uint256, uint256[] memory, uint256, address, address) {
-        (uint256 level, uint256[] memory amounts, uint256 usdAmount) = IBrewlabsIndex(index[tokenId]).nftInfo(tokenId);
-        address deployer = IBrewlabsIndex(index[tokenId]).deployer();
-        return (level, amounts, usdAmount, address(index[tokenId]), deployer);
+        (uint256 level, uint256[] memory amounts, uint256 usdAmount) = IBrewlabsIndex(indexes[tokenId]).nftInfo(tokenId);
+        address deployer = IBrewlabsIndex(indexes[tokenId]).deployer();
+        return (level, amounts, usdAmount, address(indexes[tokenId]), deployer);
     }
 
     function _baseURI() internal view override returns (string memory) {
