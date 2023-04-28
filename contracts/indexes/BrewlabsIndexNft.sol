@@ -19,7 +19,6 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
 
     uint256 private tokenIndex;
     string private _tokenBaseURI = "";
-    mapping(uint256 => string) private _tokenURIs;
 
     address public admin;
     mapping(address => bool) public isMinter;
@@ -45,9 +44,8 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
 
     function mint(address to) external onlyMinter returns (uint256) {
         tokenIndex++;
-        _safeMint(to, tokenIndex);
-        _setTokenURI(tokenIndex, tokenIndex.toString());
 
+        _safeMint(to, tokenIndex);
         indexes[tokenIndex] = msg.sender;
         return tokenIndex;
     }
@@ -138,8 +136,7 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
                 '"},',
                 '{"trait_type":"Index", "value":"',
                 address(_index).toHexString(),
-                '"},'
-                '{"trait_type":"Deployer", "value":"',
+                '"},' '{"trait_type":"Deployer", "value":"',
                 deployer.toHexString(),
                 '"},'
             )
@@ -200,11 +197,6 @@ contract BrewlabsIndexNft is ERC721Enumerable, DefaultOperatorFilterer, Ownable 
 
     function _baseURI() internal view override returns (string memory) {
         return _tokenBaseURI;
-    }
-
-    function _setTokenURI(uint256 tokenId, string memory _tokenURI) internal {
-        require(_exists(tokenId), "BrewlabsIndexNft: URI set of nonexistent token");
-        _tokenURIs[tokenId] = _tokenURI;
     }
 
     function _base64(bytes memory data) internal pure returns (string memory) {
